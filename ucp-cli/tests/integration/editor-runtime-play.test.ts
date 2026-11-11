@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { hasReadyEditorSession } from "./helpers/editor-commands.js";
+import { isFixtureName } from "./helpers/fixtures.js";
 import {
   LOCAL_RUNTIME_TARGET_ID,
   ensureEditMode,
@@ -57,7 +58,7 @@ describe.skipIf(!runEditorTests)("editor + runtime play workflow (Unity required
     )) as { capabilities: string[] };
     const surface = {
       help_message: runtimeHelp.message,
-      capabilities: [...health.capabilities].sort(),
+      capabilities: health.capabilities.filter((c) => !isFixtureName(c)).sort(),
     };
     await expect(`${JSON.stringify(surface, null, 2)}\n`).toMatchFileSnapshot(
       "./__snapshots__/catalog.runtime.json",

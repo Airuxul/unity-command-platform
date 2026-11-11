@@ -7,6 +7,7 @@ import {
   hasReadyEditorSession,
   runEditorCommand,
 } from "./helpers/editor-commands.js";
+import { isFixtureName } from "./helpers/fixtures.js";
 import { recordShape, recordedShapes } from "./helpers/result-shape.js";
 
 const runEditorTests = process.env.UCP_EDITOR_INTEGRATION === "1";
@@ -73,7 +74,10 @@ describe.skipIf(!runEditorTests)("editor capability advertisement (Unity require
     expect(result.ok, String(result.message ?? result.error)).toBe(true);
 
     const data = (result.data ?? {}) as Record<string, unknown>;
-    const live = (data.commands as Array<{ name: string }>).map((c) => c.name).sort();
+    const live = (data.commands as Array<{ name: string }>)
+      .map((c) => c.name)
+      .filter((name) => !isFixtureName(name))
+      .sort();
     expect(live).toEqual([...ALL_EDITOR_COMMANDS].sort());
 
     // Aliases only dispatch if the registry advertised them as capabilities too.

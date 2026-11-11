@@ -45,6 +45,13 @@ that appears again inside its own chain fails the call. Publish happens through 
 either set `Before = new[] { CommandNames.Compile }` on `play`, or let the caller order the two
 steps with `group` or `run-script`.
 
+C# a test needs loaded (probe commands, `[UcpFunction]` methods) goes into the shared fixtures,
+`ucp-cli/tests/integration/helpers/fixtures.ts`, named `ucp_fixture_*`. They are compiled once per run
+by the vitest globalSetup instead of once per test file; `UCP_KEEP_FIXTURES=1` leaves them in the
+project so the next run starts without a compile. A probe that must not compile, or whose compile is
+what the test observes, stays in its own file. Domain reloads get slower the longer the Editor runs
+(about 5 s per compile after a restart, about 25 s after two days), so restart it before a long run.
+
 Adding an editor command also means adding a case to `EDITOR_COMMAND_CASES` or `SCENARIO_COMMANDS`
 in `ucp-cli/tests/integration/helpers/`. A catalog guard test fails until every command in
 `catalog.editor.json` appears in one of them. `ALL_EDITOR_COMMANDS` is read from that snapshot.

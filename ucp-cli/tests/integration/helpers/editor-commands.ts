@@ -132,6 +132,8 @@ export const EDITOR_COMMAND_CASES: EditorCommandCase[] = [
   {
     type: "call",
     description: "list the [UcpFunction] methods on this host",
+    // The list holds whatever functions are loaded, the shared test fixtures included.
+    shape: false,
     assert: (r) => {
       expect(r.ok).toBe(true);
       const data = r.data as Record<string, unknown> | null;

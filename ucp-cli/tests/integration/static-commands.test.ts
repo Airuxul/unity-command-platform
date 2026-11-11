@@ -9,6 +9,8 @@ import { ensureEditMode, runUcpCommand } from "./helpers/play-mode.js";
  * Commands are static classes marked [UcpCommand]; functions are static methods marked
  * [UcpFunction] that `call` runs. Neither is checked by the compiler, so CommandRegistry and
  * FunctionRegistry check them on load and `help` reports what they skipped as load_errors.
+ * The well-formed command and functions are the shared fixtures (helpers/fixtures.ts); only the
+ * malformed ones are compiled here, because their load_errors would show in every other file.
  */
 const runEditorTests = process.env.UCP_EDITOR_INTEGRATION === "1";
 const FOLDER = "Assets/UcpStaticProbe";
@@ -91,55 +93,6 @@ public sealed class UcpProbeBrokenFunctions
 }
 `;
 
-const GOOD = `using System.Collections.Generic;
-using Air.UcpAgent.Cli;
-using Air.UcpAgent.Invoke;
-using Air.UcpAgent.Params;
-
-public sealed class UcpProbeGoodContext : CommandContext
-{
-    public string Seen;
-}
-
-[UcpCommand]
-public static class UcpProbeGoodCommand
-{
-    public static readonly InvokeDescriptor Descriptor = new InvokeDescriptor<EchoParams>(
-        "ucp_probe_good", CommandHostScope.Editor, "test probe: echoes through its own context");
-
-    public static object Execute(EchoParams p, UcpProbeGoodContext ctx)
-    {
-        ctx.Seen = p.Message;
-        ctx.Message = "probe ran";
-        return new Dictionary<string, object> { ["seen"] = ctx.Seen, ["id"] = ctx.CommandId };
-    }
-
-    public static void Undo(EchoParams p, UcpProbeGoodContext ctx) { }
-}
-
-public static class UcpProbeFunctions
-{
-    [UcpFunction("ucp_probe_add", Description = "adds two numbers", Scope = CommandHostScope.Editor)]
-    public static object Add(int a, int b = 2) => new Dictionary<string, object> { ["sum"] = a + b };
-
-    [UcpFunction("ucp_probe_context", Scope = CommandHostScope.Editor)]
-    public static object Context(string label, CommandContext ctx)
-    {
-        ctx.Message = "context " + label;
-        return ctx.CommandId != null;
-    }
-
-    [UcpFunction("ucp_probe_throws", Scope = CommandHostScope.Editor)]
-    public static void Throws() => throw new System.InvalidOperationException("probe failed on purpose");
-
-    [UcpFunction("ucp_probe_void", Scope = CommandHostScope.Editor)]
-    public static void Nothing() { }
-
-    [UcpFunction("ucp_probe_anywhere", Description = "listed on both hosts")]
-    public static object Anywhere() => "here";
-}
-`;
-
 function projectFile(assetPath: string): string {
   return path.join(gameDemoProjectPath(), ...assetPath.split("/"));
 }
@@ -151,7 +104,9 @@ async function loadErrors(): Promise<string[]> {
 async function functions(sessionType: "editor" | "runtime" = "editor"): Promise<string[]> {
   const result = await runUcpCommand("call", { sessionType });
   expect(result.ok, String(result.message)).toBe(true);
-  return ((result.data as { functions: Array<{ name: string }> }).functions ?? []).map((f) => f.name);
+  return ((result.data as { functions: Array<{ name: string }> }).functions ?? []).map(
+    (f) => f.name,
+  );
 }
 
 describe.skipIf(!runEditorTests)("static commands and functions (Unity required)", () => {
@@ -165,7 +120,6 @@ describe.skipIf(!runEditorTests)("static commands and functions (Unity required)
     expect(await loadErrors()).toEqual([]);
     fs.mkdirSync(projectFile(`${FOLDER}/Editor`), { recursive: true });
     fs.writeFileSync(projectFile(`${FOLDER}/Editor/UcpProbeBroken.cs`), BROKEN);
-    fs.writeFileSync(projectFile(`${FOLDER}/UcpProbeGood.cs`), GOOD);
     await ok("compile", {}, COMPILE_TIMEOUT);
   }, COMPILE_TIMEOUT + 30_000);
 
@@ -198,8 +152,12 @@ describe.skipIf(!runEditorTests)("static commands and functions (Unity required)
 
     const help = await ok("help");
     const names = (help.commands as Array<{ name: string }>).map((c) => c.name);
-    expect(names).toContain("ucp_probe_good");
-    for (const skipped of ["ucp_probe_returns_string", "ucp_probe_keeps_state", "ucp_probe_deferred_edit"]) {
+    expect(names).toContain("ucp_fixture_command");
+    for (const skipped of [
+      "ucp_probe_returns_string",
+      "ucp_probe_keeps_state",
+      "ucp_probe_deferred_edit",
+    ]) {
       expect(names).not.toContain(skipped);
     }
     // The other commands still run.
@@ -207,9 +165,9 @@ describe.skipIf(!runEditorTests)("static commands and functions (Unity required)
   });
 
   it("runs a well-formed static command with its own context type", async () => {
-    const result = await run("ucp_probe_good", { message: "hi" });
+    const result = await run("ucp_fixture_command", { message: "hi" });
     expect(result.ok, String(result.message)).toBe(true);
-    expect(result.message).toBe("probe ran");
+    expect(result.message).toBe("fixture ran");
     const data = result.data as Record<string, unknown>;
     expect(data.seen).toBe("hi");
     expect(String(data.id)).toMatch(/^cmd-/);
@@ -217,46 +175,52 @@ describe.skipIf(!runEditorTests)("static commands and functions (Unity required)
 
   it("call lists the functions on this host", async () => {
     const result = await ok("call");
-    const listed = result.functions as Array<{ name: string; description: string; params: string[] }>;
-    const add = listed.find((f) => f.name === "ucp_probe_add");
+    const listed = result.functions as Array<{
+      name: string;
+      description: string;
+      params: string[];
+    }>;
+    const add = listed.find((f) => f.name === "ucp_fixture_add");
     expect(add?.description).toBe("adds two numbers");
     expect(add?.params).toEqual(["a <int>", "b <int> (optional)"]);
-    expect(listed.find((f) => f.name === "ucp_probe_context")?.params).toEqual(["label <string>"]);
+    expect(listed.find((f) => f.name === "ucp_fixture_context")?.params).toEqual([
+      "label <string>",
+    ]);
     expect(listed.map((f) => f.name)).not.toContain("ucp_probe_dup");
   });
 
   it("call binds parameters by name, fills defaults, and injects the context", async () => {
-    expect((await ok("call", { name: "ucp_probe_add", args: { a: 3, b: 4 } })).sum).toBe(7);
-    expect((await ok("call", { name: "ucp_probe_add", args: { A: 3 } })).sum).toBe(5);
+    expect((await ok("call", { name: "ucp_fixture_add", args: { a: 3, b: 4 } })).sum).toBe(7);
+    expect((await ok("call", { name: "ucp_fixture_add", args: { A: 3 } })).sum).toBe(5);
 
-    const context = await run("call", { name: "ucp_probe_context", args: { label: "x" } });
+    const context = await run("call", { name: "ucp_fixture_context", args: { label: "x" } });
     expect(context.ok).toBe(true);
     expect(context.message).toBe("context x");
     expect((context.data as Record<string, unknown>).value).toBe(true);
 
-    const nothing = await run("call", { name: "ucp_probe_void" });
+    const nothing = await run("call", { name: "ucp_fixture_void" });
     expect(nothing.ok).toBe(true);
-    expect(nothing.message).toBe("called ucp_probe_void");
+    expect(nothing.message).toBe("called ucp_fixture_void");
   });
 
   it("call fails with the right code for bad arguments, a throwing function and an unknown name", async () => {
-    const wrongType = await rejected("call", { name: "ucp_probe_add", args: { a: "three" } });
+    const wrongType = await rejected("call", { name: "ucp_fixture_add", args: { a: "three" } });
     expect(wrongType.error_code).toBe("invalid_argument");
     expect(wrongType.message).toContain("'a' expects int");
 
-    const missing = await rejected("call", { name: "ucp_probe_add", args: {} });
+    const missing = await rejected("call", { name: "ucp_fixture_add", args: {} });
     expect(missing.error_code).toBe("invalid_argument");
     expect(missing.message).toContain("needs 'a'");
 
-    const extra = await rejected("call", { name: "ucp_probe_add", args: { a: 1, c: 2 } });
+    const extra = await rejected("call", { name: "ucp_fixture_add", args: { a: 1, c: 2 } });
     expect(extra.error_code).toBe("invalid_argument");
     expect(extra.message).toContain("no parameter 'c'");
 
-    const thrown = await rejected("call", { name: "ucp_probe_throws" });
+    const thrown = await rejected("call", { name: "ucp_fixture_throws" });
     expect(thrown.error_code).toBe("command_failed");
-    expect(thrown.message).toContain("probe failed on purpose");
+    expect(thrown.message).toContain("fixture failed on purpose");
 
-    const unknown = await rejected("call", { name: "ucp_probe_nope" });
+    const unknown = await rejected("call", { name: "ucp_fixture_nope" });
     expect(unknown.error_code).toBe("unknown_command");
   });
 
@@ -264,14 +228,19 @@ describe.skipIf(!runEditorTests)("static commands and functions (Unity required)
     await ok("play", {}, 120_000);
     try {
       const listed = await functions("runtime");
-      expect(listed).toContain("ucp_probe_anywhere");
-      expect(listed).not.toContain("ucp_probe_add");
-      const result = await runUcpCommand("call", { sessionType: "runtime", args: { name: "ucp_probe_add", args: { a: 1 } } });
+      expect(listed).toContain("ucp_fixture_anywhere");
+      expect(listed).not.toContain("ucp_fixture_add");
+      const result = await runUcpCommand("call", {
+        sessionType: "runtime",
+        args: { name: "ucp_fixture_add", args: { a: 1 } },
+      });
       expect(result.ok).toBe(false);
       expect(result.error_code).toBe("unknown_command");
     } finally {
       await ensureEditMode();
     }
-    expect(await functions("editor")).toEqual(expect.arrayContaining(["ucp_probe_add", "ucp_probe_anywhere"]));
+    expect(await functions("editor")).toEqual(
+      expect.arrayContaining(["ucp_fixture_add", "ucp_fixture_anywhere"]),
+    );
   }, 240_000);
 });

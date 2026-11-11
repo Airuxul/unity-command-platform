@@ -32,24 +32,6 @@ const runEditorTests = process.env.UCP_EDITOR_INTEGRATION === "1";
 const PREFAB = `${SCRATCH_FOLDER}/Group.prefab`;
 const OTHER = `${SCRATCH_FOLDER}/GroupOther.prefab`;
 const SCENE = `${SCRATCH_FOLDER}/Group.unity`;
-const PROBE = "Assets/UcpGroupProbe";
-const COMPILE_TIMEOUT = 180_000;
-
-/** Counts imports of the scratch prefabs, so "saved once" is measured rather than assumed. */
-const IMPORT_COUNTER = `using UnityEditor;
-
-public sealed class UcpGroupImportCounter : AssetPostprocessor
-{
-    static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
-    {
-        foreach (var path in imported)
-        {
-            if (path == "${PREFAB}")
-                SessionState.SetInt("ucp.group.imports", SessionState.GetInt("ucp.group.imports", 0) + 1);
-        }
-    }
-}
-`;
 
 function projectFile(assetPath: string): string {
   return join(gameDemoProjectPath(), ...assetPath.split("/"));
@@ -63,8 +45,11 @@ async function exec(code: string): Promise<unknown> {
   return (await ok("exec", { code })).result;
 }
 
+/** Imports of the group prefab, counted by the fixtures' AssetPostprocessor: "saved once" is measured. */
 async function imports(): Promise<number> {
-  return Number(await exec(`return UnityEditor.SessionState.GetInt("ucp.group.imports", 0);`));
+  return Number(
+    await exec(`return UnityEditor.SessionState.GetInt("ucp.fixture.imports:${PREFAB}", 0);`),
+  );
 }
 
 async function findInScene(name: string): Promise<number> {
@@ -97,31 +82,31 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
       );
     }
     await cleanupScratch();
-    fs.mkdirSync(projectFile(`${PROBE}/Editor`), { recursive: true });
-    fs.writeFileSync(projectFile(`${PROBE}/Editor/UcpGroupImportCounter.cs`), IMPORT_COUNTER);
-    await ok("compile", {}, COMPILE_TIMEOUT);
-
     await ok("asset_create_folder", { path: SCRATCH_FOLDER });
     await ok("prefab_create_empty", { path: PREFAB, name: "Group" });
     await ok("prefab_create_empty", { path: OTHER, name: "Other" });
     await ok("scene_new", { setup: "empty", mode: "additive", path: SCENE });
-  }, COMPILE_TIMEOUT + 60_000);
+  });
 
   afterAll(async () => {
     await releaseScratchStage();
     await run("scene_close", { scene: SCENE, force: true });
     await cleanupScratch();
-    await run("asset_delete", { path: PROBE });
-    await run("compile", {}, COMPILE_TIMEOUT);
-  }, COMPILE_TIMEOUT + 60_000);
+  });
 
   it("runs every step on one prefab and saves it once", async () => {
     const before = await imports();
     const data = await ok("group", {
       steps: [
         { command: "gameobject_create", args: { prefab: PREFAB, parent: "Group", name: "Panel" } },
-        { command: "component_add", args: { prefab: PREFAB, node: "Group/Panel", component: "Image" } },
-        { command: "gameobject_rename", args: { prefab: PREFAB, node: "Group/Panel", name: "Card" } },
+        {
+          command: "component_add",
+          args: { prefab: PREFAB, node: "Group/Panel", component: "Image" },
+        },
+        {
+          command: "gameobject_rename",
+          args: { prefab: PREFAB, node: "Group/Panel", name: "Card" },
+        },
       ],
     });
     expect(steps(data).map((s) => [s.command, s.ok])).toEqual([
@@ -141,7 +126,10 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     const failed = await rejected("group", {
       steps: [
         { command: "gameobject_create", args: { prefab: PREFAB, parent: "Group", name: "Orphan" } },
-        { command: "component_add", args: { prefab: PREFAB, node: "Group/Orphan", component: "NoSuchComponent" } },
+        {
+          command: "component_add",
+          args: { prefab: PREFAB, node: "Group/Orphan", component: "NoSuchComponent" },
+        },
       ],
     });
     expect(failed.message).toContain("steps[1] component_add");
@@ -157,9 +145,14 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
 
   it("checks every step before running any", async () => {
     const before = bytes(PREFAB);
-    const create = { command: "gameobject_create", args: { prefab: PREFAB, parent: "Group", name: "Early" } };
+    const create = {
+      command: "gameobject_create",
+      args: { prefab: PREFAB, parent: "Group", name: "Early" },
+    };
 
-    const unknown = await rejected("group", { steps: [create, { command: "no_such_command", args: {} }] });
+    const unknown = await rejected("group", {
+      steps: [create, { command: "no_such_command", args: {} }],
+    });
     expect(unknown.error_code).toBe("invalid_argument");
     expect(unknown.message).toContain("steps[1] 'no_such_command'");
 
@@ -169,15 +162,23 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     expect(badArgs.error_code).toBe("invalid_argument");
     expect(badArgs.message).toContain("steps[1] gameobject_rename");
 
-    const nested = await rejected("group", { steps: [create, { command: "group", args: { steps: [create] } }] });
+    const nested = await rejected("group", {
+      steps: [create, { command: "group", args: { steps: [create] } }],
+    });
     expect(nested.message).toContain("cannot contain another group");
 
     const expectOnPlain = await rejected("group", {
-      steps: [{ command: "asset_info", args: { path: PREFAB }, expect: { node: "Group", exists: true } }],
+      steps: [
+        { command: "asset_info", args: { path: PREFAB }, expect: { node: "Group", exists: true } },
+      ],
     });
     expect(expectOnPlain.message).toContain("'expect' only applies");
 
-    const continueWithAll = await rejected("group", { steps: [create], rollback: "all", on_error: "continue" });
+    const continueWithAll = await rejected("group", {
+      steps: [create],
+      rollback: "all",
+      on_error: "continue",
+    });
     expect(continueWithAll.message).toContain("on_error=continue needs rollback=failed");
 
     expect(await fails("group", { steps: [] })).toContain("at least one");
@@ -222,7 +223,13 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     });
 
     const badShape = await rejected("group", {
-      steps: [{ command: "gameobject_create", args: { prefab: PREFAB, name: "X" }, expect: { exist: true } }],
+      steps: [
+        {
+          command: "gameobject_create",
+          args: { prefab: PREFAB, name: "X" },
+          expect: { exist: true },
+        },
+      ],
     });
     expect(badShape.error_code).toBe("invalid_argument");
     expect(badShape.message).toContain("unknown key 'exist'");
@@ -233,8 +240,14 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     const preview = await ok("group", {
       dry_run: true,
       steps: [
-        { command: "gameobject_create", args: { prefab: PREFAB, parent: "Group", name: "Preview" } },
-        { command: "component_add", args: { prefab: PREFAB, node: "Group/Preview", component: "Image" } },
+        {
+          command: "gameobject_create",
+          args: { prefab: PREFAB, parent: "Group", name: "Preview" },
+        },
+        {
+          command: "component_add",
+          args: { prefab: PREFAB, node: "Group/Preview", component: "Image" },
+        },
         { command: "gameobject_create", args: { scene: SCENE, name: "PreviewProbe" } },
       ],
     });
@@ -250,12 +263,17 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     await rejected("group", {
       steps: [
         { command: "gameobject_create", args: { scene: SCENE, name: "GroupProbe" } },
-        { command: "component_add", args: { scene: SCENE, node: "GroupProbe", component: "NoSuchComponent" } },
+        {
+          command: "component_add",
+          args: { scene: SCENE, node: "GroupProbe", component: "NoSuchComponent" },
+        },
       ],
     });
     expect(await findInScene("GroupProbe")).toBe(0);
 
-    await ok("group", { steps: [{ command: "gameobject_create", args: { scene: SCENE, name: "GroupProbe" } }] });
+    await ok("group", {
+      steps: [{ command: "gameobject_create", args: { scene: SCENE, name: "GroupProbe" } }],
+    });
     expect(await findInScene("GroupProbe")).toBe(1);
     await ok("gameobject_delete", { scene: SCENE, node: "GroupProbe" });
   });
@@ -264,21 +282,31 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     const prefabBefore = bytes(PREFAB);
     const otherGuid = await guid(OTHER);
     await ok("asset_create_folder", { path: `${SCRATCH_FOLDER}/Keep` });
-    await ok("prefab_create_empty", { path: `${SCRATCH_FOLDER}/Keep/Doomed.prefab`, name: "Doomed" });
+    await ok("prefab_create_empty", {
+      path: `${SCRATCH_FOLDER}/Keep/Doomed.prefab`,
+      name: "Doomed",
+    });
     const doomedGuid = await guid(`${SCRATCH_FOLDER}/Keep/Doomed.prefab`);
 
     const failed = await rejected("group", {
       steps: [
         { command: "gameobject_create", args: { prefab: PREFAB, parent: "Group", name: "Saved" } },
         // A different target: the prefab above is saved here, so taking it back needs its copy.
-        { command: "asset_move", args: { path: OTHER, target: `${SCRATCH_FOLDER}/Moved/Deep/Other.prefab` } },
+        {
+          command: "asset_move",
+          args: { path: OTHER, target: `${SCRATCH_FOLDER}/Moved/Deep/Other.prefab` },
+        },
         { command: "asset_delete", args: { path: `${SCRATCH_FOLDER}/Keep/Doomed.prefab` } },
         { command: "gameobject_create", args: { scene: SCENE, name: "AcrossProbe" } },
         FAIL,
       ],
     });
     expect(failed.error_code).toBe("invalid_argument");
-    expect(steps(failed.data).slice(0, 4).every((s) => s.ok && s.undone)).toBe(true);
+    expect(
+      steps(failed.data)
+        .slice(0, 4)
+        .every((s) => s.ok && s.undone),
+    ).toBe(true);
 
     expect(bytes(PREFAB).equals(prefabBefore)).toBe(true);
     expect(await guid(OTHER)).toBe(otherGuid);
@@ -293,7 +321,10 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
       on_error: "stop",
       steps: [
         { command: "gameobject_create", args: { scene: SCENE, name: "StopA" } },
-        { command: "gameobject_create", args: { scene: SCENE, name: "StopB", components: ["NoSuchComponent"] } },
+        {
+          command: "gameobject_create",
+          args: { scene: SCENE, name: "StopB", components: ["NoSuchComponent"] },
+        },
         { command: "gameobject_create", args: { scene: SCENE, name: "StopC" } },
       ],
     });
@@ -316,7 +347,10 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
       on_error: "continue",
       steps: [
         { command: "gameobject_create", args: { scene: SCENE, name: "GoA" } },
-        { command: "gameobject_create", args: { scene: SCENE, name: "GoB", components: ["NoSuchComponent"] } },
+        {
+          command: "gameobject_create",
+          args: { scene: SCENE, name: "GoB", components: ["NoSuchComponent"] },
+        },
         { command: "gameobject_create", args: { scene: SCENE, name: "GoC" } },
       ],
     });
@@ -377,7 +411,11 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
   });
 
   it("leaves no orphan when a single command fails", async () => {
-    const reason = await fails("gameobject_create", { scene: SCENE, name: "TaggedProbe", tag: "NoSuchTag" });
+    const reason = await fails("gameobject_create", {
+      scene: SCENE,
+      name: "TaggedProbe",
+      tag: "NoSuchTag",
+    });
     expect(reason).toContain("NoSuchTag");
     expect(await findInScene("TaggedProbe")).toBe(0);
 
@@ -390,9 +428,15 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
     });
     expect(component.ok).toBe(false);
     const list = await ok("component_list", { scene: SCENE, node: "Holder" });
-    expect((list.components as Array<{ type: string }>).map((c) => c.type)).not.toContain("BoxCollider");
+    expect((list.components as Array<{ type: string }>).map((c) => c.type)).not.toContain(
+      "BoxCollider",
+    );
 
-    const missing = await rejected("gameobject_rename", { scene: SCENE, node: "NoSuchNode", name: "x" });
+    const missing = await rejected("gameobject_rename", {
+      scene: SCENE,
+      node: "NoSuchNode",
+      name: "x",
+    });
     expect(missing.error_code).toBe("node_not_found");
     await ok("gameobject_delete", { scene: SCENE, node: "Holder" });
   });
@@ -427,7 +471,9 @@ describe.skipIf(!runEditorTests)("group (Unity required)", () => {
 
   it("prefab_edit and scene_edit are gone", async () => {
     // ucp-host turns away a type the session does not advertise before it reaches Unity.
-    expect((await rejected("prefab_edit", { prefab: PREFAB, ops: [] })).error_code).toBe("host_unknown_command");
+    expect((await rejected("prefab_edit", { prefab: PREFAB, ops: [] })).error_code).toBe(
+      "host_unknown_command",
+    );
     expect((await rejected("scene_edit", { ops: [] })).error_code).toBe("host_unknown_command");
   });
 

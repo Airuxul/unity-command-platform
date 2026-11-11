@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { run } from "./helpers/content-scenario.js";
-import { gameDemoProjectPath, hasReadyEditorSession } from "./helpers/editor-commands.js";
+import { hasReadyEditorSession } from "./helpers/editor-commands.js";
 import {
   LOCAL_RUNTIME_TARGET_ID,
   ensureEditMode,
@@ -14,30 +12,11 @@ import {
 
 /**
  * A command added by the project, with no registration list. Runtime scope is visible only on
- * the runtime host, and only after it has been compiled.
+ * the runtime host. The command is UcpFixtureRuntimeCommand in the shared fixtures
+ * (helpers/fixtures.ts), outside an Editor folder like a project's own runtime script.
  */
 const runEditorTests = process.env.UCP_EDITOR_INTEGRATION === "1";
-const FOLDER = "Assets/UcpRuntimeProbe";
-const COMMAND = "ucp_project_runtime";
-const COMPILE_TIMEOUT = 180_000;
-
-const SOURCE = `using System.Collections.Generic;
-using Air.UcpAgent.Cli;
-using Air.UcpAgent.Invoke;
-
-[UcpCommand]
-public static class UcpProjectRuntimeCommand
-{
-    public static readonly InvokeDescriptor Descriptor = new InvokeDescriptor(
-        "${COMMAND}", CommandHostScope.Runtime, "project runtime probe");
-
-    public static object Execute(CommandContext ctx)
-    {
-        ctx.Message = "project runtime";
-        return new Dictionary<string, object> { ["where"] = "runtime" };
-    }
-}
-`;
+const COMMAND = "ucp_fixture_runtime";
 
 function namesOf(result: Awaited<ReturnType<typeof run>>): string[] {
   const commands = (result.data as { commands?: Array<{ name: string }> } | null)?.commands ?? [];
@@ -52,18 +31,7 @@ describe.skipIf(!runEditorTests)("project runtime command (Unity required)", () 
       );
     }
     await ensureEditMode();
-    const folder = path.join(gameDemoProjectPath(), ...FOLDER.split("/"));
-    fs.mkdirSync(folder, { recursive: true });
-    fs.writeFileSync(path.join(folder, "UcpProjectRuntimeCommand.cs"), SOURCE);
-    const compiled = await run("compile", {}, COMPILE_TIMEOUT);
-    expect(compiled.ok, JSON.stringify(compiled)).toBe(true);
-  }, COMPILE_TIMEOUT + 30_000);
-
-  afterAll(async () => {
-    await ensureEditMode();
-    await run("asset_delete", { path: FOLDER });
-    await run("compile", {}, COMPILE_TIMEOUT);
-  }, COMPILE_TIMEOUT + 60_000);
+  });
 
   it("is not a command on the editor host", async () => {
     const help = await run("help");

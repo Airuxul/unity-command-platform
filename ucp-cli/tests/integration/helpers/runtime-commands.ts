@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import type { CliResult } from "#shared/types.js";
 import { ALL_EDITOR_COMMANDS, EDITOR_COMMAND_ALIASES } from "./editor-commands.js";
+import { isFixtureName } from "./fixtures.js";
 
 export type CommandHost = "editor" | "runtime";
 
@@ -43,7 +44,10 @@ export const BOTH_HOST_ALIASES: readonly string[] = RUNTIME_COMMAND_ALIASES.filt
 
 function commandNames(result: CliResult): string[] {
   const data = (result.data ?? {}) as { commands?: Array<{ name: string }> };
-  return (data.commands ?? []).map((c) => c.name).sort();
+  return (data.commands ?? [])
+    .map((c) => c.name)
+    .filter((name) => !isFixtureName(name))
+    .sort();
 }
 
 function card(result: CliResult): { name?: string; description?: string } {

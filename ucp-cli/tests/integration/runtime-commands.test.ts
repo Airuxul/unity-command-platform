@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hasReadyEditorSession } from "./helpers/editor-commands.js";
+import { isFixtureName } from "./helpers/fixtures.js";
 import {
   LOCAL_RUNTIME_TARGET_ID,
   ensureEditMode,
@@ -112,9 +113,9 @@ describe.skipIf(!runEditorTests)("runtime commands (Unity required)", () => {
       commands?: Array<Record<string, unknown>>;
       alias_to_command?: Record<string, string>;
     };
-    const commands = [...(data.commands ?? [])].sort((a, b) =>
-      String(a.name).localeCompare(String(b.name)),
-    );
+    const commands = [...(data.commands ?? [])]
+      .filter((c) => !isFixtureName(String(c.name)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const surface = {
       commands,
       alias_to_command: Object.fromEntries(

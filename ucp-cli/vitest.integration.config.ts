@@ -19,5 +19,7 @@ export default defineConfig({
     hookTimeout: 120_000,
     fileParallelism: false,
     setupFiles: ["./tests/integration/helpers/background-editor.ts"],
+    // The shared C# fixtures, compiled once per run instead of once per test file.
+    globalSetup: ["./tests/integration/helpers/fixtures-setup.ts"],
   },
 });

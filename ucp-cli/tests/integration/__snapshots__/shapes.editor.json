@@ -32,10 +32,6 @@
     "total_matches": "number",
     "truncated": "boolean"
   },
-  "call": {
-    "count": "number",
-    "functions": []
-  },
   "echo": {
     "channel": "string",
     "message": "string"

@@ -10,10 +10,6 @@
     "guid": "string",
     "path": "string"
   },
-  "compile": {
-    "compiled": "boolean",
-    "note": "string"
-  },
   "component_get": {
     "component": "string",
     "full_type": "string",

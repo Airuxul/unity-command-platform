@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { projectIdFromPath, sessionFilePath } from "#shared/index.js";
 import { ok } from "./helpers/content-scenario.js";
 import { gameDemoProjectPath, hasReadyEditorSession } from "./helpers/editor-commands.js";
+import { isFixtureName } from "./helpers/fixtures.js";
 
 /**
  * Locks the agent's external surface: every command name, alias, scope, completion policy,
@@ -25,7 +26,9 @@ describe.skipIf(!runEditorTests)("command catalog snapshot (Unity required)", ()
 
   it("editor help catalog is unchanged", async () => {
     const help = await ok("help");
+    // The test fixtures are loaded for the whole run; they are not part of the surface.
     const commands = (help.commands as Array<Record<string, unknown>>)
+      .filter((c) => !isFixtureName(String(c.name)))
       .map((c) => ({ ...c }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const surface = {
@@ -47,7 +50,7 @@ describe.skipIf(!runEditorTests)("command catalog snapshot (Unity required)", ()
     const session = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")) as {
       capabilities: string[];
     };
-    const capabilities = [...session.capabilities].sort();
+    const capabilities = session.capabilities.filter((c) => !isFixtureName(c)).sort();
 
     await expect(`${JSON.stringify(capabilities, null, 2)}\n`).toMatchFileSnapshot(
       "./__snapshots__/capabilities.editor.json",

@@ -118,6 +118,7 @@ CLI 提交
 到点之后看是谁先说话：
 
 - 到了 deadline，Unity 把 job 删掉，不再写结果。CLI 收到的是 `host_timeout`。host 按同一个 deadline 计时，这时它已经回复过了。
+- 知道要等的事情不会发生时，命令当场失败，不去等超时。例如 Play Mode 里的 `compile`：偏好设置 Script Changes While Playing（EditorPrefs `ScriptCompilationDuringPlay`）是 Recompile After Finished Playing 时，Unity 要等退出 Play 才编译，所以 `compile` 和 `refresh compile=true` 直接返回 `edit_mode_required`，提示先 `stop`。另外两种设置会在 Play 中编译，照常等。
 - `ui_wait` 会在 deadline 之前自己停。提前量是 1.5 秒和本次超时的一半里较短的那个。这时 CLI 收到的是 `timeout`，`message` 里有节点当时的样子。
 
 ## 7. runtime 里写不了「过一会儿再交」

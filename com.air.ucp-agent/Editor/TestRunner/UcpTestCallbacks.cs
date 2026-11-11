@@ -19,13 +19,32 @@ namespace Air.UcpAgent.Editor.TestRunner
         const int MaxFailures = 50;
         const int MaxStackLines = 8;
 
+        const string ApiName = "UcpTestRunnerApi";
+
         public static readonly TestRunnerApi Api;
 
+        /// <remarks>
+        /// A HideAndDontSave object outlives the domain, so each domain destroys the one the last
+        /// left behind. The callbacks themselves live in the framework's CallbacksHolder, which is
+        /// cleared with the domain, so they are registered again either way.
+        /// </remarks>
         static UcpTestCallbacks()
         {
+            foreach (var old in Resources.FindObjectsOfTypeAll<TestRunnerApi>())
+            {
+                if (old.name == ApiName)
+                    UnityEngine.Object.DestroyImmediate(old);
+            }
+
             Api = ScriptableObject.CreateInstance<TestRunnerApi>();
+            Api.name = ApiName;
             Api.hideFlags = HideFlags.HideAndDontSave;
             Api.RegisterCallbacks(new Callbacks());
+            AssemblyReloadEvents.beforeAssemblyReload += () =>
+            {
+                if (Api != null)
+                    UnityEngine.Object.DestroyImmediate(Api);
+            };
         }
 
         sealed class Callbacks : ICallbacks, IErrorCallbacks

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `compile` and `refresh compile=true` in Play Mode fail at once as `edit_mode_required` when Preferences > General > Script Changes While Playing is Recompile After Finished Playing. Before, Unity held the compile until play stopped and the command ended only at its timeout. The other two settings compile during play as before.
+- The agent no longer leaves objects in the Editor: one hidden `TestRunnerApi` per domain reload, and one `RuntimeAgentHost` GameObject per Play Mode. Hidden `RuntimeAgentHost` GameObjects an older agent left are destroyed after the next reload; a host placed in a scene or on a prefab is left alone. `TestRunnerApi` objects an older agent left carry no name to tell them from other packages' ones, so they stay until the Editor restarts.
 - A deferred command points at its policy class (`CompletionPolicy = typeof(...)` on the descriptor, or `ctx.Defer(typeof(...))`). The job stores that class's full name. A job whose class is not loaded after a domain reload fails as `orphaned`.
 - Changed scripts are compiled by `compile`. `exec`, `play`, `test_run` and `build` run the scripts already loaded.
 - A command may name other commands in `Before` / `After`. ucp-host runs that chain in order and returns this command's result, or the first failure.

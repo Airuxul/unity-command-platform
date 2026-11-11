@@ -99,7 +99,7 @@ ucp-cli host status
   parameter name; `call` without `name` lists them.
 - **Checking the game:** `play`, then `ui_snapshot` / `ui_click` / `ui_input` / `ui_wait` with
   node paths as `ui_snapshot` prints them, then `stop`. `test_run` runs the project's tests.
-- **After C# changes:** write the file, then `ucp-cli run compile`. `compile` imports the change and fails as `compile_error` with the compiler's errors. `exec`, `play`, `test_run`, `build` and `component_add` run the scripts already loaded. Unity in the background does not import a changed script on its own, so a new component class is `type_not_found` until that `compile`.
+- **After C# changes:** write the file, then `ucp-cli run compile`. `compile` imports the change and fails as `compile_error` with the compiler's errors. `exec`, `play`, `test_run`, `build` and `component_add` run the scripts already loaded. Unity in the background does not import a changed script on its own, so a new component class is `type_not_found` until that `compile`. In Play Mode with Script Changes While Playing set to Recompile After Finished Playing, `compile` fails as `edit_mode_required`: run `stop` first.
 - **State fields:** `agent_state`, `play_mode`, `tests_running` in `run state`.
 
 ## Do not

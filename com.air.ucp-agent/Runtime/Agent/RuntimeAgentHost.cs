@@ -95,18 +95,49 @@ namespace Air.UcpAgent.Runtime
                 Shutdown();
         }
 
+        /// <remarks>
+        /// The GameObject is HideAndDontSave, so leaving Play Mode does not destroy it: it is
+        /// destroyed here, immediately, since a deferred Destroy may not run before play ends.
+        /// </remarks>
         public static void ShutdownForPlayModeExit()
         {
-            if (_instance == null)
+            var instance = _instance;
+            if (instance == null)
                 return;
 
-            _instance.Shutdown();
-            if (_instance != null)
-            {
-                Destroy(_instance.gameObject);
-                _instance = null;
-            }
+            instance.Shutdown();
+            DestroyImmediate(instance.gameObject);
         }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Destroys agents an earlier Play Mode left behind, so they do not pile up in the Editor.
+        /// The Editor calls it once it is back in Edit Mode.
+        /// </summary>
+        /// <remarks>
+        /// Only the hidden GameObjects <see cref="Bootstrap"/> makes. A host placed in a scene or
+        /// on a prefab asset is the project's own and is left alone.
+        /// </remarks>
+        public static int DestroyLeftovers()
+        {
+            var destroyed = 0;
+            foreach (var host in Resources.FindObjectsOfTypeAll<RuntimeAgentHost>())
+            {
+                if (host == null || !IsLeftover(host.gameObject))
+                    continue;
+
+                host.Shutdown();
+                DestroyImmediate(host.gameObject);
+                destroyed++;
+            }
+
+            return destroyed;
+        }
+
+        static bool IsLeftover(GameObject go) =>
+            (go.hideFlags & HideFlags.HideAndDontSave) == HideFlags.HideAndDontSave
+            && !UnityEditor.EditorUtility.IsPersistent(go);
+#endif
 
         void Shutdown()
         {

@@ -130,7 +130,8 @@ namespace Air.UcpAgent.Editor.Group
                         SharedTargets.Close(group, commit: !progress.dry_run);
 
                     var ctx = entry.CreateContext();
-                    var childId = $"{progress.id}:{i}";
+                    // Not ":", which Windows does not allow in the job file name.
+                    var childId = StepId(progress.id, i);
                     var remaining = (int)Math.Max(1, progress.deadline_utc_ms - NowMs());
                     ctx.Bind(CommandRegistry.EditorHost, childId, entry.Name, remaining, jobs, group);
                     var expect = OpExpectation.Parse(step.Expect, Values(step), i, entry.Name);
@@ -420,7 +421,7 @@ namespace Air.UcpAgent.Editor.Group
                     var type = Type.GetType(item.context_type)
                         ?? throw new InvalidOperationException($"Context type '{item.context_type}' is not loaded.");
                     var ctx = (CommandContext)JsonConvert.DeserializeObject(item.context, type, ContextJson);
-                    ctx.Bind(CommandRegistry.EditorHost, $"{progress.id}:{item.step}", entry.Name, 0, null, group);
+                    ctx.Bind(CommandRegistry.EditorHost, StepId(progress.id, item.step), entry.Name, 0, null, group);
                     ExecutionHost.Current.Undo(entry, parameters, ctx);
                     var record = progress.results.FirstOrDefault(r => r.index == item.step);
                     if (record != null)
@@ -514,6 +515,9 @@ namespace Air.UcpAgent.Editor.Group
                 Debug.LogWarning($"[ucp-agent] could not remove the folder of group '{groupId}': {ex.Message}");
             }
         }
+
+        /// <summary>The id of step <paramref name="index"/>'s run; its job file is named after it.</summary>
+        public static string StepId(string groupId, int index) => $"{groupId}.step{index}";
 
         static string Sanitize(string id)
         {

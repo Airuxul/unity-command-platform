@@ -24,6 +24,8 @@ namespace Air.UcpAgent.Editor.Commands
 
         public static object Execute(CompileParams p, CommandContext ctx)
         {
+            ScriptCompilationService.RequireCompileNow();
+
             // Unity only imports changed files on focus (or with Auto Refresh on). Without this, a
             // compile requested while the editor is in the background rebuilds the old scripts and
             // still reports success.

@@ -47,6 +47,34 @@ namespace Air.UcpAgent.Editor.Services
             !string.IsNullOrEmpty(commandId)
             && string.Equals(_activeCommandId, commandId, StringComparison.Ordinal);
 
+        /// <summary>The EditorPrefs key of Preferences > General > Script Changes While Playing.</summary>
+        public const string ScriptChangesWhilePlayingKey = "ScriptCompilationDuringPlay";
+
+        /// <summary>
+        /// Unity's <c>ScriptChangesDuringPlayOptions.RecompileAfterFinishedPlaying</c>. Unity reads
+        /// the key with a default of 0 (RecompileAndContinuePlaying), so an unset key never blocks.
+        /// </summary>
+        const int RecompileAfterFinishedPlaying = 1;
+
+        /// <summary>
+        /// Fails at once when Unity will not compile before Play Mode ends. With Script Changes While
+        /// Playing set to Recompile After Finished Playing, a compile requested in Play Mode waits
+        /// for play to stop, so the command would only ever end at its timeout.
+        /// </summary>
+        public static void RequireCompileNow()
+        {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            if (EditorPrefs.GetInt(ScriptChangesWhilePlayingKey, 0) != RecompileAfterFinishedPlaying)
+                return;
+
+            throw new UcpException(
+                UcpErrorCodes.EditModeRequired,
+                "Unity compiles only after Play Mode ends here (Preferences > General > Script Changes While Playing: " +
+                "Recompile After Finished Playing), so this compile would wait until play stops.",
+                $"Run {CommandNames.Stop} first, then compile. Or set Script Changes While Playing to Stop Playing And Recompile.");
+        }
+
         public static void RequestWithCompletion(string commandId)
         {
             if (string.IsNullOrEmpty(commandId))

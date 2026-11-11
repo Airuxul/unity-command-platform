@@ -19,6 +19,9 @@ namespace Air.UcpAgent.Editor.Commands
 
         public static object Execute(RefreshParams p, CommandContext ctx)
         {
+            if (p.Compile)
+                ScriptCompilationService.RequireCompileNow();
+
             var data = AssetRefreshService.Refresh(p);
             if (!p.Compile)
             {

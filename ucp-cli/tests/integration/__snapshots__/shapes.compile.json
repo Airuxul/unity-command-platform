@@ -1,0 +1,12 @@
+{
+  "compile": {
+    "compiled": "boolean",
+    "note": "string"
+  },
+  "exec": {
+    "result": "number"
+  },
+  "play": {
+    "is_playing": "boolean"
+  }
+}

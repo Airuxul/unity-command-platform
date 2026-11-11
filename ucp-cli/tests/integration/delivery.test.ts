@@ -143,10 +143,7 @@ describe.skipIf(!runEditorTests)("command delivery (Unity required)", () => {
     fs.mkdirSync(projectFile(`${PROBE_FOLDER}/Editor`), { recursive: true });
     fs.writeFileSync(projectFile(`${PROBE_FOLDER}/UcpProbeArray.cs`), PROBE_COMPONENT);
     fs.writeFileSync(projectFile(`${PROBE_FOLDER}/Editor/UcpCompileCounter.cs`), COMPILE_COUNTER);
-    fs.writeFileSync(
-      projectFile(`${PROBE_FOLDER}/Editor/UcpProbeOrphan.cs`),
-      ORPHAN_COMMAND,
-    );
+    fs.writeFileSync(projectFile(`${PROBE_FOLDER}/Editor/UcpProbeOrphan.cs`), ORPHAN_COMMAND);
     // The counter only counts from the compile after the one that brings it in.
     await ok("refresh", { compile: true }, COMPILE_TIMEOUT);
   }, COMPILE_TIMEOUT * 2);

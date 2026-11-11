@@ -12,7 +12,7 @@ import { TERMINAL_STATUSES } from "#shared/types.js";
 import { HostDispatchError, HostError } from "../errors.js";
 import type { Logger } from "../logger/logger.js";
 import type { SessionCriteria, SessionDirectory } from "../sessions/session-directory.js";
-import { CommandChainError, expandCommandChain } from "./command-chain.js";
+import { type ChainStep, CommandChainError, expandCommandChain } from "./command-chain.js";
 
 /** How long a finished command stays readable by GET /commands/:id. */
 export const FINISHED_RETENTION_MS = 10 * 60_000;
@@ -216,7 +216,7 @@ export class CommandRunner {
     entry.status = "running";
     entry.startedAt = startedAt;
 
-    let steps;
+    let steps: ChainStep[];
     try {
       steps = expandCommandChain(entry.command.type, session.commandChains);
     } catch (err) {

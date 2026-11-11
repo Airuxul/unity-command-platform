@@ -447,12 +447,15 @@ describe("CommandRunner", () => {
   });
 
   it("fails a chain that calls itself", async () => {
-    const { runner } = setup(async (_, command) => ({ id: command.id, success: true, duration: 1 }), [
-      session({
-        capabilities: ["compile"],
-        commandChains: { compile: { before: ["compile"] } },
-      }),
-    ]);
+    const { runner } = setup(
+      async (_, command) => ({ id: command.id, success: true, duration: 1 }),
+      [
+        session({
+          capabilities: ["compile"],
+          commandChains: { compile: { before: ["compile"] } },
+        }),
+      ],
+    );
     const done = await finished(runner, await submit(runner, { type: "compile", timeout: 5_000 }));
     expect(done.status).toBe("failed");
     expect(done.message).toContain("cycles");

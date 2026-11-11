@@ -35,7 +35,8 @@ async function guid(assetPath: string): Promise<string> {
 /** Runs `step` and then a failing step, and returns the group's report on the first one. */
 async function takenBack(step: { command: string; args: Record<string, unknown> }) {
   const failed = await rejected("group", { steps: [step, FAIL] });
-  const steps = (failed.data as { steps: Array<{ ok: boolean; undone: boolean; message: string }> }).steps;
+  const steps = (failed.data as { steps: Array<{ ok: boolean; undone: boolean; message: string }> })
+    .steps;
   expect(steps[0].ok, steps[0].message).toBe(true);
   expect(steps[0].undone).toBe(true);
   const rollback = (failed.data as { rollback: { ok: boolean; errors: unknown[] } }).rollback;
@@ -78,27 +79,45 @@ describe.skipIf(!runEditorTests)("hand-written undo (Unity required)", () => {
   it("asset_move and prefab_move: move back with the same GUID, and remove the folders made for the target", async () => {
     const before = await guid(BASE);
     const metaBefore = meta(BASE);
-    await takenBack({ command: "asset_move", args: { path: BASE, target: `${ROOT}/New/Deep/Base.prefab` } });
+    await takenBack({
+      command: "asset_move",
+      args: { path: BASE, target: `${ROOT}/New/Deep/Base.prefab` },
+    });
     expect(await guid(BASE)).toBe(before);
     expect(meta(BASE)).toBe(metaBefore);
     expect(exists(`${ROOT}/New`)).toBe(false);
 
-    await takenBack({ command: "prefab_move", args: { path: BASE, target: `${ROOT}/Renamed.prefab` } });
+    await takenBack({
+      command: "prefab_move",
+      args: { path: BASE, target: `${ROOT}/Renamed.prefab` },
+    });
     expect(await guid(BASE)).toBe(before);
     expect(exists(`${ROOT}/Renamed.prefab`)).toBe(false);
   });
 
   it("asset_duplicate, prefab_duplicate, prefab_create_empty, prefab_create_variant: delete what they created", async () => {
-    await takenBack({ command: "asset_duplicate", args: { path: BASE, target: `${ROOT}/Copies/Copy.prefab` } });
+    await takenBack({
+      command: "asset_duplicate",
+      args: { path: BASE, target: `${ROOT}/Copies/Copy.prefab` },
+    });
     expect(exists(`${ROOT}/Copies`)).toBe(false);
 
-    await takenBack({ command: "prefab_duplicate", args: { path: BASE, target: `${ROOT}/Copy2.prefab` } });
+    await takenBack({
+      command: "prefab_duplicate",
+      args: { path: BASE, target: `${ROOT}/Copy2.prefab` },
+    });
     expect(exists(`${ROOT}/Copy2.prefab`)).toBe(false);
 
-    await takenBack({ command: "prefab_create_empty", args: { path: `${ROOT}/Fresh/Empty.prefab` } });
+    await takenBack({
+      command: "prefab_create_empty",
+      args: { path: `${ROOT}/Fresh/Empty.prefab` },
+    });
     expect(exists(`${ROOT}/Fresh`)).toBe(false);
 
-    await takenBack({ command: "prefab_create_variant", args: { path: BASE, target: `${ROOT}/BaseVariant.prefab` } });
+    await takenBack({
+      command: "prefab_create_variant",
+      args: { path: BASE, target: `${ROOT}/BaseVariant.prefab` },
+    });
     expect(exists(`${ROOT}/BaseVariant.prefab`)).toBe(false);
   });
 
